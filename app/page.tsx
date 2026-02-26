@@ -1,65 +1,203 @@
-import Image from "next/image";
+'use client'
+
+import { useEffect, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import { useUser } from '@/lib/useUser'
 
 export default function Home() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+  const { user, role, loading: userLoading, logout } = useUser()
+  const [clientes, setClientes] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+
+  // Form state
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingCliente, setEditingCliente] = useState<any | null>(null)
+  const [formData, setFormData] = useState({
+    nome: '',
+    telefone: '',
+    email: '',
+    canal_origem: '',
+    redes_sociais: '{}',
+    observacoes: ''
+  })
+
+  // Estilo padrão para todos inputs e textareas
+  const inputStyle = {
+    display: 'block',
+    marginBottom: 10,
+    width: '100%',
+    backgroundColor: 'white',
+    color: 'black',
+    padding: '8px',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+  }
+
+  // Carrega clientes
+  useEffect(() => {
+    if (!user) return
+
+    const loadClientes = async () => {
+      setLoading(true)
+      const { data, error } = await supabase.from('clientes').select('*')
+      if (error) console.error('Erro:', error)
+      else setClientes(data ?? [])
+      setLoading(false)
+    }
+
+    loadClientes()
+  }, [user])
+
+  // Popula form se for editar
+  useEffect(() => {
+    if (editingCliente) {
+      setFormData({
+        nome: editingCliente.nome || '',
+        telefone: editingCliente.telefone || '',
+        email: editingCliente.email || '',
+        canal_origem: editingCliente.canal_origem || '',
+        redes_sociais: JSON.stringify(editingCliente.redes_sociais || {}),
+        observacoes: editingCliente.observacoes || ''
+      })
+      setFormOpen(true)
+    }
+  }, [editingCliente])
+
+  if (userLoading) return <p>Carregando usuário...</p>
+  if (!user) return (
+    <div style={{ padding: 40 }}>
+      <p>Você precisa fazer login.</p>
+      <a href="/login">Ir para login</a>
     </div>
-  );
+  )
+
+  const handleSubmit = async () => {
+    try {
+      const payload = { ...formData, redes_sociais: JSON.parse(formData.redes_sociais) }
+
+      if (editingCliente) {
+        // Update
+        const { data, error } = await supabase
+          .from('clientes')
+          .update(payload)
+          .eq('id', editingCliente.id)
+        if (error) throw error
+        setClientes(clientes.map(c => c.id === editingCliente.id ? data[0] : c))
+      } else {
+        // Insert
+        const { data, error } = await supabase
+          .from('clientes')
+          .insert(payload)
+        if (error) throw error
+        setClientes([...clientes, data[0]])
+      }
+
+      setFormOpen(false)
+      setEditingCliente(null)
+      setFormData({ nome: '', telefone: '', email: '', canal_origem: '', redes_sociais: '{}', observacoes: '' })
+    } catch (err: any) {
+      alert('Erro: ' + err.message)
+    }
+  }
+
+  return (
+    <div style={{ padding: 40 }}>
+      <h1>Clientes</h1>
+      <p>Logado como <strong>{user.email}</strong> (role: {role})</p>
+      <button onClick={logout}>Sair</button>
+
+      {loading && <p>Carregando clientes...</p>}
+
+      {!loading && clientes.length === 0 && <p>Nenhum cliente encontrado.</p>}
+
+      {!loading && clientes.length > 0 && (
+        <ul>
+          {clientes.map((c) => (
+            <li key={c.id}>
+              <strong>{c.nome}</strong> - {c.telefone || '-'} - {c.email || '-'}
+              {role === 'admin' && (
+                <button
+                  style={{ marginLeft: 10 }}
+                  onClick={async () => {
+                    await supabase.from('clientes').delete().eq('id', c.id)
+                    setClientes(clientes.filter(cl => cl.id !== c.id))
+                  }}
+                >
+                  Deletar
+                </button>
+              )}
+              {(role === 'admin' || role === 'manager') && (
+                <button
+                  style={{ marginLeft: 10 }}
+                  onClick={() => setEditingCliente(c)}
+                >
+                  Editar
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {(role === 'admin' || role === 'manager' || role === 'worker') && (
+        <div style={{ marginTop: 20 }}>
+          <button onClick={() => { setFormOpen(true); setEditingCliente(null) }}>
+            {editingCliente ? 'Editar Cliente' : 'Adicionar Cliente'}
+          </button>
+        </div>
+      )}
+
+      {formOpen && (
+        <div style={{ marginTop: 20, border: '1px solid #ccc', padding: 20, maxWidth: 500 }}>
+          <h3>{editingCliente ? 'Editar Cliente' : 'Novo Cliente'}</h3>
+
+          <input
+            type="text"
+            placeholder="Nome"
+            value={formData.nome}
+            onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+            style={inputStyle}
+          />
+          <input
+            type="text"
+            placeholder="Telefone"
+            value={formData.telefone}
+            onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
+            style={inputStyle}
+          />
+          <input
+            type="email"
+            placeholder="Email"
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            style={inputStyle}
+          />
+          <input
+            type="text"
+            placeholder="Canal de Origem"
+            value={formData.canal_origem}
+            onChange={(e) => setFormData({ ...formData, canal_origem: e.target.value })}
+            style={inputStyle}
+          />
+          <textarea
+            placeholder='Redes Sociais (JSON)'
+            value={formData.redes_sociais}
+            onChange={(e) => setFormData({ ...formData, redes_sociais: e.target.value })}
+            style={inputStyle}
+          />
+          <textarea
+            placeholder="Observações"
+            value={formData.observacoes}
+            onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
+            style={inputStyle}
+          />
+
+          <button onClick={handleSubmit} style={{ marginRight: 10 }}>
+            Salvar
+          </button>
+          <button onClick={() => { setFormOpen(false); setEditingCliente(null) }}>Cancelar</button>
+        </div>
+      )}
+    </div>
+  )
 }
