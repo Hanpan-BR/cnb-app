@@ -2,51 +2,57 @@
 
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { useRouter } from 'next/navigation'
 
-export default function LoginPage() {
+export default function Login() {
+  const router = useRouter()
+
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
 
-  const handleLogin = async () => {
+  async function handleLogin() {
     setLoading(true)
-    setErrorMsg(null)
+    setErrorMsg('')
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
 
     if (error) {
       setErrorMsg(error.message)
-    } else {
-      // login ok, recarrega a página de clientes
-      window.location.href = '/'
+      setLoading(false)
+      return
     }
 
-    setLoading(false)
+    router.push('/dashboard')
   }
 
   return (
-    <div style={{ padding: 40, maxWidth: 400 }}>
+    <div style={{ padding: 40 }}>
       <h1>Login</h1>
 
-      <input
-        type="email"
-        placeholder="Email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        style={{ display: 'block', marginBottom: 10, width: '100%' }}
-      />
+      <div style={{ marginBottom: 10 }}>
+        <input
+          style={{ background: 'white', color: 'black', padding: 8 }}
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
 
-      <input
-        type="password"
-        placeholder="Senha"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        style={{ display: 'block', marginBottom: 10, width: '100%' }}
-      />
+      <div style={{ marginBottom: 10 }}>
+        <input
+          style={{ background: 'white', color: 'black', padding: 8 }}
+          type="password"
+          placeholder="Senha"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
 
       <button onClick={handleLogin} disabled={loading}>
         {loading ? 'Entrando...' : 'Entrar'}
